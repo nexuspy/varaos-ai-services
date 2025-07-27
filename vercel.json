@@ -1,0 +1,9 @@
+{
+  "version": 3,
+  "builds": [
+    { "src": "src/server.ts", "use": "@vercel/node" }
+  ],
+  "routes": [
+    { "src": "/api/(.*)", "dest": "src/server.ts" }
+  ]
+}
