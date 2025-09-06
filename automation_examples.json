@@ -1,0 +1,274 @@
+{
+  "example_automations": [
+    {
+      "name": "Daily Sales Report",
+      "description": "Send daily sales report via email",
+      "prompt": "Send a daily email report with sales data from the database to the sales team",
+      "expected_spec": {
+        "trigger_type": "schedule",
+        "trigger_config": {
+          "cron": "0 9 * * *",
+          "timezone": "UTC"
+        },
+        "actions": [
+          {
+            "tool": "database_query",
+            "inputs": {
+              "query": "SELECT SUM(amount) as total_sales, COUNT(*) as order_count FROM orders WHERE date = CURDATE()",
+              "database": "sales_db"
+            }
+          },
+          {
+            "tool": "email",
+            "inputs": {
+              "to": "sales-team@company.com",
+              "subject": "Daily Sales Report - {{context.date}}",
+              "body": "Total Sales: ${{result.0.total_sales}}\nOrders: {{result.0.order_count}}"
+            }
+          }
+        ],
+        "notifications": {
+          "channels": ["email"],
+          "events": ["success", "failure"]
+        }
+      }
+    },
+    {
+      "name": "Order Processing Webhook",
+      "description": "Process new orders via webhook",
+      "prompt": "When a new order is created via webhook, send confirmation email and update inventory",
+      "expected_spec": {
+        "trigger_type": "event",
+        "trigger_config": {
+          "webhook_url": "https://api.company.com/webhook/orders",
+          "filters": {
+            "event_type": "order_created"
+          }
+        },
+        "actions": [
+          {
+            "tool": "data_transform",
+            "inputs": {
+              "data": "{{context.webhook_data}}",
+              "transform_type": "extract_order_info"
+            }
+          },
+          {
+            "tool": "email",
+            "inputs": {
+              "to": "{{result.0.customer_email}}",
+              "subject": "Order Confirmation - {{result.0.order_id}}",
+              "body": "Your order {{result.0.order_id}} has been received and is being processed."
+            }
+          },
+          {
+            "tool": "database_query",
+            "inputs": {
+              "query": "UPDATE inventory SET quantity = quantity - ? WHERE product_id = ?",
+              "database": "inventory_db",
+              "params": ["{{result.0.quantity}}", "{{result.0.product_id}}"]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Weekly Analytics Report",
+      "description": "Generate and send weekly analytics report",
+      "prompt": "Every Monday, generate a comprehensive analytics report and send it to management",
+      "expected_spec": {
+        "trigger_type": "schedule",
+        "trigger_config": {
+          "cron": "0 8 * * 1",
+          "timezone": "America/New_York"
+        },
+        "actions": [
+          {
+            "tool": "database_query",
+            "inputs": {
+              "query": "SELECT * FROM analytics WHERE date >= DATE_SUB(NOW(), INTERVAL 7 DAY)",
+              "database": "analytics_db"
+            }
+          },
+          {
+            "tool": "data_transform",
+            "inputs": {
+              "data": "{{result.0}}",
+              "transform_type": "generate_report"
+            }
+          },
+          {
+            "tool": "email",
+            "inputs": {
+              "to": "management@company.com",
+              "subject": "Weekly Analytics Report - Week of {{context.week_start}}",
+              "body": "{{result.1.formatted_report}}",
+              "attachments": ["{{result.1.chart_file}}"]
+            }
+          },
+          {
+            "tool": "slack",
+            "inputs": {
+              "channel": "#management",
+              "message": "📊 Weekly analytics report has been sent to management team"
+            }
+          }
+        ],
+        "notifications": {
+          "channels": ["email", "slack"],
+          "events": ["success", "failure"]
+        }
+      }
+    },
+    {
+      "name": "System Health Monitor",
+      "description": "Monitor system health and alert on issues",
+      "prompt": "Check system health every 5 minutes and send alerts if any services are down",
+      "expected_spec": {
+        "trigger_type": "schedule",
+        "trigger_config": {
+          "cron": "*/5 * * * *",
+          "timezone": "UTC"
+        },
+        "actions": [
+          {
+            "tool": "api_call",
+            "inputs": {
+              "url": "https://api.company.com/health",
+              "method": "GET",
+              "timeout": 10
+            }
+          },
+          {
+            "tool": "conditional_logic",
+            "inputs": {
+              "condition": "{{result.0.status_code}} != 200",
+              "true_action": "send_alert",
+              "false_action": "continue"
+            }
+          },
+          {
+            "tool": "slack",
+            "inputs": {
+              "channel": "#alerts",
+              "message": "🚨 System health check failed! Status: {{result.0.status_code}}"
+            },
+            "condition": "{{result.1.result}} == true"
+          }
+        ],
+        "run_policy": {
+          "max_concurrency": 1,
+          "rate_limit_per_minute": 12,
+          "timeout_seconds": 60
+        }
+      }
+    },
+    {
+      "name": "Customer Onboarding Automation",
+      "description": "Automate customer onboarding process",
+      "prompt": "When a new customer signs up, send welcome email, create account, and schedule follow-up",
+      "expected_spec": {
+        "trigger_type": "event",
+        "trigger_config": {
+          "webhook_url": "https://api.company.com/webhook/signup",
+          "filters": {
+            "event_type": "customer_signup"
+          }
+        },
+        "actions": [
+          {
+            "tool": "email",
+            "inputs": {
+              "to": "{{context.webhook_data.email}}",
+              "subject": "Welcome to {{context.webhook_data.company_name}}!",
+              "body": "Hi {{context.webhook_data.first_name}}, welcome to our platform!"
+            }
+          },
+          {
+            "tool": "database_query",
+            "inputs": {
+              "query": "INSERT INTO customers (email, first_name, last_name, signup_date) VALUES (?, ?, ?, NOW())",
+              "database": "customer_db",
+              "params": [
+                "{{context.webhook_data.email}}",
+                "{{context.webhook_data.first_name}}",
+                "{{context.webhook_data.last_name}}"
+              ]
+            }
+          },
+          {
+            "tool": "schedule_task",
+            "inputs": {
+              "task_name": "follow_up_email",
+              "schedule": "0 9 * * *",
+              "delay_days": 3
+            }
+          }
+        ],
+        "notifications": {
+          "channels": ["email"],
+          "events": ["success", "failure"]
+        }
+      }
+    }
+  ],
+  "testing_prompts": [
+    "Send a reminder email to all users who haven't logged in for 30 days",
+    "When inventory drops below 10 items, automatically reorder from supplier",
+    "Generate monthly financial reports and send to stakeholders",
+    "Monitor API response times and alert if they exceed 2 seconds",
+    "Backup database every night at 2 AM and notify on completion",
+    "Process refund requests and update payment systems",
+    "Send birthday emails to customers on their birthday",
+    "Monitor server disk space and alert when it's over 80% full",
+    "Generate and send invoice reminders for overdue payments",
+    "Sync customer data between CRM and marketing platform daily"
+  ],
+  "webhook_examples": [
+    {
+      "path": "stripe-payments",
+      "description": "Handle Stripe payment webhooks",
+      "sample_payload": {
+        "type": "payment_intent.succeeded",
+        "data": {
+          "object": {
+            "id": "pi_1234567890",
+            "amount": 2000,
+            "currency": "usd",
+            "customer": "cus_1234567890"
+          }
+        }
+      }
+    },
+    {
+      "path": "github-events",
+      "description": "Handle GitHub webhook events",
+      "sample_payload": {
+        "action": "opened",
+        "pull_request": {
+          "id": 12345,
+          "title": "Fix bug in authentication",
+          "user": {
+            "login": "developer"
+          }
+        }
+      }
+    },
+    {
+      "path": "shopify-orders",
+      "description": "Handle Shopify order webhooks",
+      "sample_payload": {
+        "id": 1234567890,
+        "email": "customer@example.com",
+        "total_price": "29.99",
+        "line_items": [
+          {
+            "title": "Product Name",
+            "quantity": 1,
+            "price": "29.99"
+          }
+        ]
+      }
+    }
+  ]
+}

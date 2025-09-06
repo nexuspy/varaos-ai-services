@@ -18,3 +18,10 @@ redis>=5.0.0
 
 # Configuration and utilities
 python-dotenv>=1.0.0
+
+# Automation and scheduling
+croniter>=1.4.0
+pydantic>=2.0.0
+
+# Background tasks and async
+asyncio-mqtt>=0.13.0
