@@ -296,6 +296,21 @@ Respond with ONLY a valid JSON object that matches this exact structure.
             
             spec_data = json.loads(spec_json)
             
+            # Normalize actions so they always pass Pydantic validation
+            for action in spec_data.get("actions", []):
+                # Ensure tool is always a string
+                if not action.get("tool"):
+                    action["tool"] = "noop"
+
+                # Ensure retry config exists and is valid
+                retry = action.get("retry") or {}
+                if retry.get("max_attempts", 1) < 1:
+                    retry["max_attempts"] = 1
+                if retry.get("backoff_seconds", 1) < 1:
+                    retry["backoff_seconds"] = 1
+                retry.setdefault("exponential_backoff", True)
+                action["retry"] = retry
+
             # Ensure required fields are present
             spec_data.setdefault('id', str(uuid.uuid4()))
             spec_data.setdefault('created_at', datetime.utcnow().isoformat())
