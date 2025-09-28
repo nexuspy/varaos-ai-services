@@ -159,7 +159,7 @@ async def stream_chat(
 async def stream_chat_response(message: str, user_id: str, conversation_id: Optional[str] = None):
     """Stream chat response with conversation context"""
     try:
-        yield "data: Processing chat message...\n\n"
+        # yield "data: Processing chat message...\n\n"
         
         # Use Gemini agent for chat response
         response = await gemini_agent.chat_response(message)
@@ -170,7 +170,7 @@ async def stream_chat_response(message: str, user_id: str, conversation_id: Opti
             words = full_response.split()
             
             for word in words:
-                yield f"data: {word}\n\n"
+                yield f"data: {word} \n\n"
                 import asyncio
                 await asyncio.sleep(0.05)
             
