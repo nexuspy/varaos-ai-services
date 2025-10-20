@@ -8,7 +8,7 @@ from shared.auth import auth_manager
 from agents.gemini2_5_agent import Gemini25Agent
 from langchain_chains.gemini_chain import GeminiLangChainAgent
 from fastapi.responses import StreamingResponse
-
+from shared.cache import cache_manager
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -159,35 +159,50 @@ async def run_langchain_agent(
 # ----------------------------
 
 @router.post("/chat")
-async def chat_with_agent(
-    request: ChatRequest,
-    auth_context: Dict[str, Any] = Depends(get_auth_context)
-):
-    """Handle stateless chat messages (context provided by caller if needed)"""
+async def chat_with_agent(request: ChatRequest, auth_context: Dict[str, Any] = Depends(get_auth_context)):
+    """
+    Chat endpoint for AI agent with context memory provided by the main app.
+    The microservice does NOT persist any DB data.
+    """
     if not agents_available:
-        raise HTTPException(status_code=503, detail="AI agents not available")
+        raise HTTPException(status_code=503, detail="AI agents unavailable")
+
+    user_id = auth_context.get("user_id", "system")
 
     try:
-        user_id = auth_context.get("user_id")
+        # context is passed directly from main app
+        context = request.context or []
 
-        logger.info(f"[Chat] Message from user {user_id}")
+        # Optional: temporarily store in Redis for short-term continuity
+        session_id = request.conversation_id or f"temp_{user_id}"
+        if context:
+            cache_manager.redis_client.setex(
+                f"memory:{session_id}", 6 * 3600, json.dumps(context)
+            )
 
-        result = await gemini_agent.chat_response(request.message)
+        # Run AI response
+        response = await gemini_agent.chat_response(request.prompt, context=context)
+
+        # Cache the response for continuity (not permanent)
+        cache_manager.redis_client.setex(
+            f"memory:last_response:{session_id}",
+            6 * 3600,
+            json.dumps({"response": response["response"]})
+        )
 
         return {
             "status": "success",
-            "response": result.get("response"),
+            "response": response["response"],
             "metadata": {
-                "timestamp": datetime.utcnow().isoformat(),
-                "service": "ai.agent.chat",
-                "version": "2.0.0",
-                "user_id": user_id,
-            },
+                "service": "ai.chat.microservice",
+                "timestamp": datetime.utcnow().isoformat()
+            }
         }
 
     except Exception as e:
-        logger.error(f"Error in chat: {e}")
+        logger.error(f"Chat error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 
 # ----------------------------

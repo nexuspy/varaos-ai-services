@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 import json
 import logging
 import asyncio
@@ -19,7 +19,7 @@ router = APIRouter()
 class StreamRequest(BaseModel):
     prompt: str
     conversation_id: Optional[str] = None
-    context: Optional[Dict[str, Any]] = None
+    context: Optional[List[Dict[str, Any]]] = None  # ✅ changed here
 
 
 # ---------------------------
@@ -131,54 +131,56 @@ async def stream_chat_response(
     request: StreamRequest,
     auth_context: Dict[str, Any] = Depends(get_auth_context)
 ):
-    """Stream chat responses with live token and progress events"""
     if not agent_available:
         raise HTTPException(status_code=503, detail="AI agent not available")
 
-    user_id = auth_context.get("user_id")
-
-    logger.info(f"[Chat Stream] Starting chat stream for user {user_id}")
+    user_id = auth_context.get("user_id", "system")
+    logger.info(f"[Chat Stream] Starting structured stream for {user_id}")
 
     async def generate_chat_stream():
         try:
-            yield _sse("status", {"message": "Analyzing conversation..."})
-            await asyncio.sleep(0.3)
-            yield _sse("progress", {"progress": 0.2, "message": "Generating chat response..."})
+            # 1️⃣ Step: Initialization
+            yield "data: " + json.dumps({"type": "status", "message": "Analyzing context..."}) + "\n\n"
+            await asyncio.sleep(0.5)
 
+            # 2️⃣ Step: Context processing
+            yield "data: " + json.dumps({"type": "step", "step": "Context Understanding", "status": "running"}) + "\n\n"
+            await asyncio.sleep(0.8)
+
+            # (You can insert actual model reasoning or mock stages)
+            yield "data: " + json.dumps({"type": "step", "step": "Context Understanding", "status": "completed"}) + "\n\n"
+
+            # 3️⃣ Step: Model generation
+            yield "data: " + json.dumps({"type": "step", "step": "Generating response", "status": "running"}) + "\n\n"
+
+            # Simulate tokenized stream
             response = await gemini_agent.chat_response(request.prompt)
+            if response["status"] != "success":
+                yield "data: " + json.dumps({"type": "error", "message": response.get("error", "Unknown error")}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                return
 
-            if response["status"] == "success":
-                full_text = response["response"]
-                words = full_text.split()
-                total_words = len(words)
+            full_text = response["response"]
+            words = full_text.split()
 
-                for i, word in enumerate(words):
-                    progress = round((i + 1) / total_words, 2)
-                    yield _sse("token", {"content": word})
-                    if i % 5 == 0:
-                        yield _sse("progress", {"progress": progress})
-                    await asyncio.sleep(0.03)
+            for i, word in enumerate(words):
+                yield "data: " + json.dumps({"type": "token", "content": word}) + "\n\n"
+                await asyncio.sleep(0.04)
 
-                yield _sse("done", {
-                    "timestamp": datetime.utcnow().isoformat(),
-                    "user_id": user_id,
-                    "service": "ai.stream.service"
-                })
-            else:
-                yield _sse("error", {"message": response.get("error", "Unknown error")})
+            yield "data: " + json.dumps({"type": "step", "step": "Generating response", "status": "completed"}) + "\n\n"
+
+            # 4️⃣ Step: Done
+            yield "data: " + json.dumps({"type": "complete", "summary": "Response generation complete"}) + "\n\n"
+            yield "data: [DONE]\n\n"
 
         except Exception as e:
-            logger.error(f"Error in chat streaming: {e}")
-            yield _sse("error", {"message": str(e)})
+            logger.error(f"Error during structured stream: {e}")
+            yield "data: " + json.dumps({"type": "error", "message": str(e)}) + "\n\n"
 
     return StreamingResponse(
         generate_chat_stream(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "Access-Control-Allow-Origin": "*",
-        },
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
     )
 
 
