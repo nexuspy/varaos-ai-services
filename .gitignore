@@ -1,6 +1,65 @@
-node_modules
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
 
-.env.local
+# Virtual environment
+.venv/
+venv/
+ENV/
+env/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints
+
+# Environment files
 .env
+.env.*
 
-dist
+# Pytest cache
+.pytest_cache/
+
+# Coverage reports
+htmlcov/
+.coverage
+.tox/
+.nox/
+
+# VSCode and IDE settings
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# MyPy
+.mypy_cache/
+.dmypy.json
+.pyre/
+
+# Docker
+*.log
+docker-compose.override.yml
+
+# Distribution / packaging
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Language model / cache and cache files
+.cache/
+data/cache/
+
+# SQLite/other local DBs
+*.db
+*.sqlite3
+*.pkl
+*.h5
+
+# Misc
+*.bak
+*.swp
