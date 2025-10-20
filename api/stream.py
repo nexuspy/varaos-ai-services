@@ -8,6 +8,7 @@ import asyncio
 from datetime import datetime
 from shared.auth import auth_manager
 from agents.gemini2_5_agent import Gemini25Agent
+import textwrap
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -21,6 +22,10 @@ class StreamRequest(BaseModel):
     conversation_id: Optional[str] = None
     context: Optional[List[Dict[str, Any]]] = None  # ✅ changed here
 
+
+class TitleRequest(BaseModel):
+    prompt: str
+    context: Optional[List[Dict[str, Any]]] = None
 
 # ---------------------------
 # Initialize Gemini Agent
@@ -161,11 +166,12 @@ async def stream_chat_response(
                 return
 
             full_text = response["response"]
-            words = full_text.split()
+            # Split into smaller, natural chunks while preserving newlines
+            chunks = textwrap.wrap(full_text, width=120, replace_whitespace=False, drop_whitespace=False)
 
-            for i, word in enumerate(words):
-                yield "data: " + json.dumps({"type": "token", "content": word}) + "\n\n"
-                await asyncio.sleep(0.04)
+            for chunk in chunks:
+                yield "data: " + json.dumps({"type": "token", "content": chunk}) + "\n\n"
+                await asyncio.sleep(0.03)
 
             yield "data: " + json.dumps({"type": "step", "step": "Generating response", "status": "completed"}) + "\n\n"
 
