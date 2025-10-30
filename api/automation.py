@@ -61,8 +61,18 @@ async def get_auth_context(request: Request) -> Dict[str, Any]:
 # ---------------------------
 
 def _sse(event_type: str, data: Dict[str, Any]) -> str:
-    """Format data as SSE (Server-Sent Event) line"""
-    return f"data: {json.dumps({'type': event_type, **data})}\n\n"
+    """Format data as SSE (Server-Sent Event) line — safely serializes datetimes."""
+    def default_serializer(obj):
+        if isinstance(obj, datetime):
+            return obj.isoformat()
+        # fallback for other non-serializable types
+        try:
+            return str(obj)
+        except Exception:
+            return None
+
+    payload = {'type': event_type, **data}
+    return f"data: {json.dumps(payload, default=default_serializer)}\n\n"
 
 
 # ---------------------------
@@ -130,44 +140,21 @@ async def create_automation_draft(
             logger.error(f"Error creating automation draft: {e}")
             raise HTTPException(status_code=500, detail=str(e))
 
+    def _sse(event_type: str, data: Dict[str, Any]) -> str:
+        """Format a dictionary as SSE event line."""
+        payload = {"event": event_type, **data}
+        return f"data: {json.dumps(payload, default=str)}\n\n"
+
     # Streaming step-by-step simulation for better UX
+    # Streaming step-by-step UX
     async def generate_stream():
         try:
-            steps = [
-                "Analyzing prompt and extracting intent",
-                "Identifying tools and APIs required",
-                "Designing workflow sequence",
-                "Creating draft automation spec",
-                "Validating logic and dependencies",
-                "Generating preview and output summary"
-            ]
+            # Call AI Builder (stream-enabled)
+            async for event in builder_agent._build_with_streaming(request.prompt, request.context):
+                # Each event from the builder has: type, message, phase, etc.
+                yield _sse(event["type"], event)
+                await asyncio.sleep(0.2)
 
-            total_steps = len(steps)
-            for i, step in enumerate(steps):
-                yield _sse("step", {"step": step, "progress": (i + 1) / total_steps})
-                await asyncio.sleep(0.6)
-
-            yield _sse("status", {"message": "Generating automation draft..."})
-            result = await builder_agent.build_automation_from_prompt(request.prompt, request.context)
-
-            if result["status"] == "error":
-                yield _sse("error", {"message": result["error"]})
-                return
-
-            spec = result["automation_spec"]
-            validation = result["validation"]
-            preview = builder_agent.get_automation_preview(spec)
-
-            yield _sse("complete", {
-                "automation_spec": spec.dict(),
-                "validation": validation,
-                "preview": preview,
-                "metadata": {
-                    "timestamp": datetime.utcnow().isoformat(),
-                    "user_id": user_id,
-                    "service": "ai.automation.builder"
-                }
-            })
             yield "data: [DONE]\n\n"
 
         except Exception as e:
