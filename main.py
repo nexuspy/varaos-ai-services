@@ -4,10 +4,10 @@ from api.agent import router as agent_router
 from api.stream import router as stream_router
 from api.automation import router as automation_router
 from api.title_generator import router as title_generator_router
+from api.wrapper import router as wrapper_router
 from config import config
 from shared.cache import cache_manager
 import logging
-
 # -------------------------------------------------
 # Configure Logging
 # -------------------------------------------------
@@ -76,6 +76,7 @@ async def redis_config():
         "recommendation": "Use Upstash Redis or AWS ElastiCache for production setups.",
     }
 
+
 # -------------------------------------------------
 # API Routers
 # -------------------------------------------------
@@ -83,6 +84,7 @@ app.include_router(agent_router, prefix="/api/agent", tags=["Agent"])
 app.include_router(stream_router, prefix="/api/stream", tags=["Streaming"])
 app.include_router(automation_router, prefix="/api/automation", tags=["Automation Builder"])
 app.include_router(title_generator_router, prefix="/api/title", tags=["Title Generator"])
+app.include_router(wrapper_router, prefix="/api/wrapper", tags=["Smart Wrapper"])
 # -------------------------------------------------
 # Startup & Shutdown
 # -------------------------------------------------
